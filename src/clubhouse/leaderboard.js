@@ -12,7 +12,7 @@
   const GREEN = "#0b5d2e";
   const DEEP = "#073f1f";
   const RED = "#c8102e";
-  const SCRIPT = "'DrawvidHand','Comic Sans MS',cursive,sans-serif";
+  const SCRIPT = "'DrawvidHand','Arial Rounded MT Bold',ui-rounded,sans-serif";
   const SERIF = "Georgia,'Times New Roman',serif";
   // The "Balls" of the logo (assets/ui/branding/balls-golf.png), cut out.
   const SCRIPT_IMG = "assets/ui/branding/balls-script.png";

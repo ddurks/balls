@@ -6,7 +6,7 @@
 // matchStatus() is pure (Node-testable); MatchUI touches the
 // DOM and is only made in the browser (see MatchCoordinator.start).
 (function (global) {
-  const FONT = "DrawvidHand, Comic Sans MS, cursive, sans-serif";
+  const FONT = "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif";
   const SHADOW = "1px 1px 0 rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.9)";
   const BUBBLE_PX = 150;
   const BUB = { cx: 0.465, cy: 0.415, r: 0.385 }; // the balloon in the sprite

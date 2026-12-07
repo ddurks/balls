@@ -27,7 +27,7 @@
 .splash-backdrop{position:fixed;inset:0;z-index:100002;display:flex;align-items:center;
   justify-content:center;background:rgba(0,0,0,.45);opacity:0;transition:opacity .15s ease;
   touch-action:none;-webkit-user-select:none;user-select:none;
-  font-family:"DrawvidHand","Comic Sans MS",cursive,sans-serif}
+  font-family:"DrawvidHand","Arial Rounded MT Bold",ui-rounded,sans-serif}
 .splash-backdrop.open{opacity:1}
 .splash-disc{--d:min(88vw,74vh,440px);--fit:1;position:relative;width:var(--d);height:var(--d);
   box-sizing:border-box;border-radius:50%;background:rgba(144,200,150,.94);

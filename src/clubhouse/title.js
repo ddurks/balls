@@ -20,19 +20,24 @@
 
   const CSS = `
 .title-screen{position:fixed;inset:0;z-index:9500;overflow-y:auto;box-sizing:border-box;
-  display:flex;padding:16px;background:radial-gradient(ellipse at 50% 40%,#123a1d 0%,#000 70%);
-  font-family:"DrawvidHand","Comic Sans MS",cursive,sans-serif;transition:opacity .3s ease}
-.title-col{margin:auto;width:100%;max-width:440px;display:flex;flex-direction:column;
+  display:flex;padding:16px;background:linear-gradient(#8fb3dc 0%,#c4d4e4 38%,#2f6fb4 40%,#1d4f93 100%);
+  font-family:"DrawvidHand","Arial Rounded MT Bold",ui-rounded,sans-serif;transition:opacity .3s ease}
+/* title-scene.js's live course backdrop: fixed behind the column, faded in
+   once its textures are ready (the sky-and-water gradient shows till then). */
+.title-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1;opacity:0;
+  transition:opacity .6s ease;outline:none;touch-action:none}
+.title-canvas.ready{opacity:1}
+.title-col{position:relative;margin:auto;width:100%;max-width:440px;display:flex;flex-direction:column;
   align-items:center;gap:clamp(10px,2.4vh,20px)}
 .title-logo{width:100%;max-width:420px;max-height:32vh;object-fit:contain}
 .title-name{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
 .title-name label{color:#cfe8cf;font-size:16px;letter-spacing:.5px}
 .title-name input{width:100%;max-width:300px;box-sizing:border-box;padding:10px 18px;
   border-radius:999px;border:3px solid #2e8b48;background:#f4faf4;color:#1e7a34;outline:none;
-  font:bold 20px "DrawvidHand","Comic Sans MS",cursive,sans-serif;text-align:center}
+  font:bold 20px "DrawvidHand","Arial Rounded MT Bold",ui-rounded,sans-serif;text-align:center}
 .title-name input::placeholder{color:#8db497}
 .title-btn{cursor:pointer;user-select:none;-webkit-user-select:none;border:none;border-radius:999px;
-  font:bold 18px "DrawvidHand","Comic Sans MS",cursive,sans-serif;color:#fff;padding:12px 14px;
+  font:bold 18px "DrawvidHand","Arial Rounded MT Bold",ui-rounded,sans-serif;color:#fff;padding:12px 14px;
   line-height:1.15;background:linear-gradient(180deg,#4fc46a,#2e8b48);
   box-shadow:0 6px 16px rgba(20,90,40,.4),inset 0 2px 6px rgba(255,255,255,.6);
   text-shadow:0 1px 2px rgba(0,0,0,.35);transition:transform .08s ease,filter .08s ease}
@@ -56,6 +61,8 @@
     { label: "Locker Room", go: "locker.html" },
     { label: "Challenge a Friend", stay: "challenge" },
   ];
+
+  let shown = null;
 
   function show(resolve) {
     const style = document.createElement("style");
@@ -107,6 +114,7 @@
     });
     input.addEventListener("keyup", (e) => e.stopPropagation());
     document.body.appendChild(screen);
+    shown = screen; // title-scene.js builds the live backdrop in it
   }
 
   const choice = new Promise((resolve) => {
@@ -115,5 +123,10 @@
     else document.addEventListener("DOMContentLoaded", () => show(resolve));
   });
 
-  global.Title = { choice };
+  global.Title = {
+    choice,
+    get screen() {
+      return shown;
+    },
+  };
 })(/** @type {any} */ (typeof globalThis !== "undefined" ? globalThis : this));

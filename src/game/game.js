@@ -35,6 +35,9 @@
 
       this._faceHold = 0; // s the current expression has been showing
       this._frownT = 0; // near-miss frown left (s)
+      this._moodFace = null; // an event's expression (tree, water, approach)…
+      this._moodT = 0; // …and how long it has left (s)
+      this._shotFromHole = Infinity; // m from the cup when the ball set off
       this._wasMoving = false;
 
       this.swingCoordinator = null;
@@ -435,7 +438,7 @@
       font-weight: bold;
       color: #E1E44E;
       text-align: center;
-      font-family: "DrawvidHand", "Comic Sans MS", cursive, sans-serif;
+      font-family: "DrawvidHand", "Arial Rounded MT Bold", ui-rounded, sans-serif;
       text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
     `;
       message.textContent = `Hole in ${shotCount} on ${holeNumber}`;
@@ -592,10 +595,34 @@
       this.updateCharacterFace();
     }
 
+    // Hold an event's face for a while over the per-frame ones (rattled off a
+    // tree, wailing after the water).
+    showMood(face, secs) {
+      this._moodFace = face;
+      this._moodT = secs;
+    }
+
+    // The face for the ball sitting in the cup, by the hole's score: a laugh for
+    // an ace or eagle, a toothy grin for a birdie, elated for par, deadpan for a
+    // bogey, steaming past that. The range has no par: elated.
+    sinkFace() {
+      const cm = this.courseManager;
+      const par = cm && !cm.practice ? cm.holes[cm.holeIndex]?.par : null;
+      if (!par) return "elated";
+      const n = this.currentHoleShotCount;
+      const d = n - par;
+      if (n === 1 || d <= -2) return "laugh";
+      if (d === -1) return "toothy-grin";
+      if (d === 0) return "elated";
+      if (d === 1) return "deadpan";
+      return "steam";
+    }
+
     // The ball's expression, every frame: grimace on a hard strike, woah when
-    // rocketing or dropping, elated on the climb, an "o" rolling at the cup, a
-    // frown for a near miss, elated when it drops. Holds each face a moment so
-    // it doesn't flicker as the ball crosses a threshold.
+    // rocketing or dropping, elated on the climb, an "o" rolling at the cup,
+    // wailing as it sinks in water, a smirk for an approach that stops close, a
+    // frown for a near miss, and a score-dependent face when it drops. Holds
+    // each face a moment so it doesn't flicker as the ball crosses a threshold.
     updateCharacterFace() {
       const ball = this.golfBall;
       if (!ball) return;
@@ -627,13 +654,24 @@
 
       // Came to rest just short of / past the cup: a near-miss frown. (Inside
       // the cup isn't a miss: it rests a frame before the sink check runs.)
+      // A shot from well out that stops this close earns a smirk instead.
       const nearMiss = dHole < 2.5 && dHole > CONFIG.PINS.HOLE_RADIUS;
-      if (this._wasMoving && !moving && !sunk && nearMiss) this._frownT = 2.5;
+      if (!this._wasMoving && moving) this._shotFromHole = dHole;
+      if (this._wasMoving && !moving && !sunk && nearMiss) {
+        if (this._shotFromHole > 15) this.showMood("smirk", 2.5);
+        else this._frownT = 2.5;
+      }
       this._wasMoving = moving;
       this._frownT = Math.max(0, this._frownT - dt);
+      this._moodT = Math.max(0, this._moodT - dt);
+
+      const waterY = this.courseManager?.waterlineY;
+      const inWater = moving && waterY != null && pos.y < waterY;
 
       let face = "default";
-      if (sunk) face = "elated";
+      if (sunk) face = this.sinkFace();
+      else if (inWater) face = "wail";
+      else if (this._moodT > 0) face = this._moodFace;
       else if (ball._squashT < 0.25 && ball._squashAmp > 0.15) face = "grimace";
       else if (moving) {
         const towardHole = vel.x * dx + vel.z * dz > 0;
@@ -645,8 +683,7 @@
 
       this._faceHold += dt;
       // A strike, a sink or coming to rest switch at once; the rest wait 0.25 s.
-      const instant =
-        face === "grimace" || (face === "elated" && sunk) || !moving;
+      const instant = face === "grimace" || sunk || this._moodT > 0 || !moving;
       if (face !== ball.currentFace && (instant || this._faceHold > 0.25)) {
         ball.setFace(face);
         this._faceHold = 0;

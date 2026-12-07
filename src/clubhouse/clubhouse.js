@@ -340,13 +340,15 @@
       ctx.fillStyle = "#ffffff";
       let fs = 52; // shrink the font so longer labels (e.g. MEMBERS LOUNGE) fit the plaque
       ctx.font =
-        "bold " + fs + "px 'DrawvidHand', 'Comic Sans MS', cursive, sans-serif";
+        "bold " +
+        fs +
+        "px 'DrawvidHand', 'Arial Rounded MT Bold', ui-rounded, sans-serif";
       while (ctx.measureText(text).width > W - 30 && fs > 14) {
         fs -= 2;
         ctx.font =
           "bold " +
           fs +
-          "px 'DrawvidHand', 'Comic Sans MS', cursive, sans-serif";
+          "px 'DrawvidHand', 'Arial Rounded MT Bold', ui-rounded, sans-serif";
       }
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1343,7 +1345,8 @@
       c.fillStyle = "#c22";
       c.fillRect(8, 8, W - 16, 32);
       c.fillStyle = "#ffe8c0";
-      c.font = "bold 24px 'DrawvidHand','Comic Sans MS',cursive,sans-serif";
+      c.font =
+        "bold 24px 'DrawvidHand','Arial Rounded MT Bold',ui-rounded,sans-serif";
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillText("CIGS", W / 2, 25);
@@ -1783,7 +1786,8 @@
           color: "#e8ffd8",
           fontWeight: "bold",
           fontSize: "14px",
-          fontFamily: "DrawvidHand, Comic Sans MS, cursive, sans-serif",
+          fontFamily:
+            "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif",
           maxWidth: "82vw",
           boxSizing: "border-box",
           textAlign: "center",
@@ -3113,7 +3117,7 @@
       maxWidth: "70vw",
       zIndex: "50",
       pointerEvents: "none",
-      fontFamily: "DrawvidHand, Comic Sans MS, cursive, sans-serif",
+      fontFamily: "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif",
     });
     // The input lives in a FORM so the iOS software keyboard's return key
     // reliably submits (a bare keydown listener misses it on some Safari
@@ -3136,7 +3140,7 @@
       background: "rgba(255,255,255,0.9)",
       // Form controls don't inherit font-family — set it so the input + its
       // placeholder use the handwriting font too.
-      fontFamily: "DrawvidHand, Comic Sans MS, cursive, sans-serif",
+      fontFamily: "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif",
       // ≥16px: below that, iOS Safari force-zooms the page when the input is
       // focused — the zoom then sticks and fights the orbit controls.
       fontSize: "16px",
@@ -3232,7 +3236,7 @@
       color: "#fff",
       fontSize: "30px",
       fontWeight: "bold",
-      fontFamily: "DrawvidHand, Comic Sans MS, cursive, sans-serif",
+      fontFamily: "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif",
       textShadow: "1px 1px 0 rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.9)",
       whiteSpace: "nowrap",
       pointerEvents: "auto", // tap to challenge (see tagPress)
@@ -3292,7 +3296,7 @@
       backgroundImage: "url('assets/ui/effects/speech-bubble.png')",
       backgroundSize: "100% 100%",
       pointerEvents: "none",
-      fontFamily: "DrawvidHand, Comic Sans MS, cursive, sans-serif",
+      fontFamily: "DrawvidHand, Arial Rounded MT Bold, ui-rounded, sans-serif",
     });
     const txt = document.createElement("div");
     Object.assign(txt.style, {

@@ -445,7 +445,7 @@
         b.style.cssText =
           "position:fixed;top:12px;left:50%;transform:translateX(-50%);" +
           "z-index:9000;pointer-events:none;text-align:center;color:#fff;" +
-          'font:bold 26px "DrawvidHand","Comic Sans MS",cursive,sans-serif;' +
+          'font:bold 26px "DrawvidHand","Arial Rounded MT Bold",ui-rounded,sans-serif;' +
           "text-shadow:2px 2px 4px rgba(0,0,0,.8);max-width:calc(100vw - 32px)";
         b.innerHTML =
           "<div></div><div style='display:inline-block;margin-top:4px;" +

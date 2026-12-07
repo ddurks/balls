@@ -541,7 +541,7 @@
       wrap.style.cssText =
         "position:fixed;left:50%;top:14px;transform:translateX(-50%);" +
         "width:min(44vw,460px);pointer-events:none;z-index:1400;display:none;" +
-        "font-family:'DrawvidHand','Comic Sans MS',cursive,sans-serif;";
+        "font-family:'DrawvidHand','Arial Rounded MT Bold',ui-rounded,sans-serif;";
       const track = document.createElement("div");
       track.style.cssText =
         "position:relative;height:12px;border-radius:6px;" +
@@ -1192,17 +1192,17 @@
       CourseUI._styled = true;
       const css = `
     .course-flash{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);
-      z-index:1600;font-family:'DrawvidHand','Comic Sans MS',cursive,sans-serif;font-weight:bold;font-size:46px;
+      z-index:1600;font-family:'DrawvidHand','Arial Rounded MT Bold',ui-rounded,sans-serif;font-weight:bold;font-size:46px;
       color:#eafff0;text-shadow:0 2px 10px rgba(0,0,0,.6),0 0 24px rgba(80,220,120,.6);
       pointer-events:none;text-align:center;}
-    .comic-plus{font-family:'Comic Sans MS','Comic Sans',cursive,sans-serif;}
+    .comic-plus{font-family:'Arial Rounded MT Bold',ui-rounded,sans-serif;}
     .course-flash.cf-show{animation:cfpop .5s cubic-bezier(.2,1.4,.4,1);}
     @keyframes cfpop{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}
       60%{transform:translate(-50%,-52%) scale(1.08);opacity:1}
       100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
     .balls-overlay{position:absolute;inset:0;z-index:2000;display:flex;align-items:center;
       justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(135,207,235,.6),rgba(90,150,200,.75));
-      font-family:'DrawvidHand','Comic Sans MS',cursive,sans-serif;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);}
+      font-family:'DrawvidHand','Arial Rounded MT Bold',ui-rounded,sans-serif;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);}
     .balls-overlay.splash-in{animation:sbSplash .6s cubic-bezier(.16,1.1,.3,1) both;}
     @keyframes sbSplash{from{-webkit-clip-path:circle(0% at 50% 50%);clip-path:circle(0% at 50% 50%);}
       to{-webkit-clip-path:circle(150% at 50% 50%);clip-path:circle(150% at 50% 50%);}}
@@ -1226,15 +1226,17 @@
     .aero-btn.secondary{background:linear-gradient(180deg,#e9f3ec,#c9ddce);color:#1e7a34;
       text-shadow:0 1px 0 rgba(255,255,255,.7);}
 
-    /* round end screen: the card is a circle, so its content lives inside the
-       inscribed square (.score-inner ~70%×70%), which stays clear of the curve. */
+    /* round end screen: the card is a circle. .score-inner lays out at its
+       natural size, then Scoreboard.fit scales it so its corners touch the
+       circle's edge: as big as the circle allows, however many rows. */
     .score-card{width:min(94vmin,600px);height:min(94vmin,600px);max-width:none;min-width:0;
       border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;
       background:#fff;border:8px solid #2e8b48;}
-    .score-inner{width:70%;max-height:70%;display:flex;flex-direction:column;align-items:center;}
-    /* Only the table scrolls (a hot-seat game's many rows); the buttons always show. */
-    .score-table{width:100%;flex:0 1 auto;min-height:0;overflow:auto;scrollbar-width:none;}
-    .score-table::-webkit-scrollbar{display:none;}
+    .score-inner{flex:none;width:max-content;display:flex;flex-direction:column;align-items:center;}
+    .score-table{width:100%;}
+    .score-card table.scorecard{margin:6px 0 16px;}
+    .score-card table.scorecard th,.score-card table.scorecard td{padding:8px 12px;font-size:20px;}
+    .score-card table.scorecard tr.total td{font-size:22px;}
     .score-btns{flex:none;display:flex;justify-content:center;gap:10px;}
     .score-btns .aero-btn{margin:0;}
     /* orb sheen that follows the circle instead of the rounded-rect top gloss */
@@ -1242,15 +1244,6 @@
       background:radial-gradient(circle at 50% 24%,rgba(255,255,255,.55),rgba(255,255,255,0) 62%);}
     .score-title{font-size:30px;margin-bottom:2px;}
     .score-card .aero-sub{margin:2px 0 12px;}
-    /* A phone's circle is half the size: tighten everything so a round fits. */
-    @media (max-width:640px),(max-height:640px){
-      .score-title{font-size:24px;}
-      .score-card .aero-sub{margin:0 0 6px;font-size:14px;}
-      .score-card table.scorecard{margin:2px 0 10px;}
-      .score-card table.scorecard th,.score-card table.scorecard td{padding:4px 3px;font-size:13px;}
-      .score-btns{gap:8px;}
-      .score-btns .aero-btn{font-size:15px;padding:9px 14px;}
-    }
     table.scorecard{border-collapse:separate;border-spacing:0;width:100%;margin:6px 0 20px;
       border-radius:16px;overflow:hidden;box-shadow:0 4px 12px rgba(0,60,20,.15);}
     table.scorecard th,table.scorecard td{padding:7px 5px;font-size:14px;text-align:center;}
@@ -1355,6 +1348,24 @@
         Shared.roomFX.leave("index.html", { from: "course" });
       const trs = o.querySelectorAll("tbody.players tr");
       trs.forEach((tr) => tr.classList.add("player-row"));
+
+      const fit = () => Scoreboard.fit(o);
+      fit();
+      document.fonts?.ready.then(fit); // the hand font changes the widths
+      window.addEventListener("resize", fit);
+    }
+
+    // Scale the card's content so the rectangle it makes just fits the circle:
+    // a w×h box fits a circle of diameter D when hypot(w, h) = D.
+    static fit(o) {
+      const card = /** @type {HTMLElement} */ (o.querySelector(".score-card"));
+      const inner = /** @type {HTMLElement} */ (
+        o.querySelector(".score-inner")
+      );
+      if (!card || !inner) return;
+      const D = card.clientWidth * 0.95; // a little air off the rim
+      const k = D / Math.hypot(inner.offsetWidth, inner.offsetHeight);
+      inner.style.transform = `scale(${k})`;
     }
   }
 

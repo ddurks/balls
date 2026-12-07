@@ -1032,6 +1032,13 @@
         woah: "woah.png",
         o: "o.png",
         frown: "frown.png",
+        deadpan: "deadpan.png",
+        laugh: "laugh.png",
+        rattled: "rattled.png",
+        smirk: "smirk.png",
+        steam: "steam.png",
+        "toothy-grin": "toothy-grin.png",
+        wail: "wail.png",
       };
 
       for (const [name, filename] of Object.entries(textureMap)) {

@@ -129,6 +129,7 @@ async function createCourse({ fps = 60 } = {}) {
     currentHoleShotCount: 0,
     holeSinkProcessed: false,
     currentHolePin: null,
+    showMood() {},
     aimView: {
       clubSelector,
       cameraRotation: 0,

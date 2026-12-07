@@ -210,6 +210,7 @@
       this._lastCanopy = tree;
       this._lastCanopyAt = now;
       this.treeBounce(ball);
+      this.game.showMood("rattled", 1.5);
     }
 
     async start() {
@@ -1092,6 +1093,7 @@
       this.game._awaitingSettle = false;
       this.game.gameState = GameState.AIM;
       this.game.aimView?.activate();
+      this.game.showMood("wail", 2.5);
     }
 
     applyWaterPenalty(pos) {

@@ -146,7 +146,7 @@ module.exports = [
   },
   {
     // the split game modules also see each other's classes/consts as globals
-    files: ["src/game/**/*.js"],
+    files: ["src/game/**/*.js", "src/clubhouse/title-scene.js"],
     languageOptions: { globals: gameGlobals },
   },
   {

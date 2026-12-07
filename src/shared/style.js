@@ -294,7 +294,7 @@
       ctx.fill();
       ctx.fillStyle = "#15151a";
       ctx.font =
-        "bold 88px 'DrawvidHand', 'Comic Sans MS', cursive, sans-serif";
+        "bold 88px 'DrawvidHand', 'Arial Rounded MT Bold', ui-rounded, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.save(); // the unwrap is rotated ~90° on the ball — pre-rotate the 8
