@@ -2017,7 +2017,7 @@
       challenges.connected();
       phoneFromTitle();
     };
-    const remotes = new Map(); // id -> { av, x,z,ry, tx,tz,try, moving, seen }
+    const remotes = new Map(); // id -> { av, x,z,ry, tx,tz,try_, fx,fz,fry, poseAt,span, moving, seen }
     const faceStore = new Map(); // id -> {v, data} drawn-face blobs (from broadcasts)
     const skinImgStore = new Map(); // id -> {v, data} ball-wrap image blobs
     net.onSnapshot = (playersArr, broadcasts) => {
@@ -2025,7 +2025,6 @@
       const nowSeen = Date.now();
       for (const p of playersArr) {
         if (p.id === net.playerId) continue;
-        if ((p.area || 0) !== MY_AREA) continue; // only show players in the same room
         let r = remotes.get(p.id);
         if (!r) {
           const av = spawnAvatar();
@@ -2039,6 +2038,11 @@
             tx: p.x,
             tz: p.z,
             try_: p.ry || 0,
+            fx: p.x,
+            fz: p.z,
+            fry: p.ry || 0,
+            poseAt: 0,
+            span: 1,
             moving: false,
             name: p.name,
             seen: nowSeen,
@@ -2046,9 +2050,18 @@
           remotes.set(p.id, r);
           makeTag(p.id, p.name);
         }
-        r.tx = p.x;
-        r.tz = p.z;
-        r.try_ = p.ry || 0;
+        // A new pose: glide there from where it's drawn now, over the gap
+        // since the last one (~83 ms for players near us, ~333 ms far ones).
+        if (p.x !== r.tx || p.z !== r.tz || (p.ry || 0) !== r.try_) {
+          r.span = Math.min(Math.max(nowSeen - r.poseAt, 60), 400);
+          r.poseAt = nowSeen;
+          r.fx = r.x;
+          r.fz = r.z;
+          r.fry = r.ry;
+          r.tx = p.x;
+          r.tz = p.z;
+          r.try_ = p.ry || 0;
+        }
         r.moving = !!p.moving;
         r.name = p.name;
         r.seen = nowSeen;
@@ -2754,11 +2767,12 @@
         if (hint) prompt.textContent = hint;
       }
 
+      const nowMs = Date.now();
       for (const r of remotes.values()) {
-        const k = Math.min(1, dt * 10);
-        r.x += (r.tx - r.x) * k;
-        r.z += (r.tz - r.z) * k;
-        r.ry = lerpAngle(r.ry, r.try_, k);
+        const k = Math.min(1, (nowMs - r.poseAt) / r.span);
+        r.x = r.fx + (r.tx - r.fx) * k;
+        r.z = r.fz + (r.tz - r.fz) * k;
+        r.ry = lerpAngle(r.fry, r.try_, k);
         r.av.wrapper.position.set(r.x, avatarY, r.z);
         r.av.wrapper.rotation.y = r.ry;
         setClip(r.av, r.moving ? "walk" : "bounce");
@@ -2925,6 +2939,10 @@
     this.offline = false;
     this.seq = 0;
     this.clockSkew = null; // server clock minus ours, once a snapshot says
+    // Everyone shown, by the server's slot number. Snapshots (`s`) carry only
+    // what changed since the last (see the engine's WIRE), so this is the
+    // whole picture; a new connection starts it over.
+    this.known = new Map();
     this.onSnapshot = null;
     this.onChat = null;
     this.onReady = null; // fired after join is acknowledged (and on every reconnect)
@@ -2941,6 +2959,7 @@
       backoffMs: 1000,
       onWelcome: (m) => {
         this.playerId = m.playerId;
+        this.known.clear();
         this.sendArea(this.area);
         if (this.onReady) this.onReady();
       },
@@ -2948,10 +2967,31 @@
       // handlers below touch untrusted server fields + Babylon/DOM state.
       onMessage: (m) => {
         try {
-          if (m.t === "gameSnapshot") {
+          if (m.t === "s") {
             if (typeof m.now === "number") this.clockSkew = m.now - Date.now();
+            for (const i of m.gone || []) this.known.delete(i);
+            for (const [i, id, name, hold, hat, skin] of m.who || []) {
+              const p = this.known.get(i);
+              if (p && p.id === id) Object.assign(p, { name, hold, hat, skin });
+              else
+                this.known.set(i, {
+                  id,
+                  name,
+                  hold,
+                  hat,
+                  skin,
+                  x: 0,
+                  z: 0,
+                  ry: 0,
+                  moving: false,
+                });
+            }
+            for (const [i, x, z, ry, moving] of m.p || []) {
+              const p = this.known.get(i);
+              if (p) Object.assign(p, { x, z, ry, moving });
+            }
             if (this.onSnapshot)
-              this.onSnapshot(m.players || [], m.broadcasts || []);
+              this.onSnapshot([...this.known.values()], m.b || []);
           } else if (m.t === "chat") {
             if (this.onChat) this.onChat(m);
           }
