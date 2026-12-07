@@ -1,7 +1,7 @@
 // golfnet.js — GolfNet: WS client for networked course rounds (M0: match rooms).
 //
 // Talks to the drawvidverse worldserver's `golf` world (GAME_KEY=golf, port
-// 7780). Same handshake as ClubhouseNet: auth (empty token) + join, then 12 Hz
+// 7780) through DrawvidNet (src/shared/drawvid-net.js), like ClubhouseNet: 12 Hz
 // `gameSnapshot` frames — match-scoped state arrives on the per-player `you`
 // field. Actions: create / join / leave / ready / start.
 //
@@ -30,10 +30,12 @@
   function GolfNet(url, name) {
     this.url = url;
     this.name = name;
-    this.ws = null;
+    this.conn = null; // DrawvidNet connection
     this.playerId = null;
     this.you = null; // latest per-player match state from the server
-    this.onReady = null; // fired once joined (welcome received)
+    this.onReady = null; // fired on each welcome (every reconnect too)
+    this.onStatus = null; // fired with each DrawvidNet status
+    this.onFull = null; // fired with ("game" | "drawvidverse", msg)
     this.onState = null; // fired with `you` on every snapshot
     this.onMatch = null; // fired after onState, for the MatchCoordinator
     this.onPath = null; // fired with each relayed {playerId, shot, samples}
@@ -46,75 +48,72 @@
     this.chatLog = [];
   }
 
-  GolfNet.prototype.connect = function () {
-    let ws;
-    try {
-      ws = new WebSocket(this.url);
-    } catch {
-      return;
-    }
-    this.ws = ws;
-    ws.onopen = () => {
-      this._send({ t: "auth", token: "" });
-      this._send({ t: "join", name: this.name });
-    };
-    ws.onmessage = (ev) => {
-      let m;
-      try {
-        m = JSON.parse(ev.data);
-      } catch {
-        return;
-      }
-      try {
-        if (m.t === "welcome") {
-          this.playerId = m.playerId;
-          const st = global.BallsStyle?.loadStyle();
-          if (st)
-            this._send({
-              t: "action",
-              action: "style",
-              data: { hat: st.hat, skin: st.skin },
-            });
-          // The clubhouse keeps a small picture of our ball for the leaderboard.
-          let portrait = null;
-          try {
-            portrait = global.localStorage?.getItem("ballsPortrait");
-          } catch {}
-          if (portrait)
-            this._send({ t: "action", action: "portrait", data: portrait });
-          if (this.onReady) this.onReady();
-        } else if (m.t === "gameSnapshot") {
-          // `you` only comes when something in it changed, and `you.match`
-          // only when the view did: keep the last of each.
-          if (m.you) {
-            const prev = this.you;
-            this.you =
-              !m.you.match &&
-              m.you.matchCode &&
-              prev?.matchCode === m.you.matchCode
-                ? { ...m.you, match: prev.match }
-                : m.you;
-            if (m.you.chat) this.chatLog.push(...m.you.chat);
-            if (m.you.replay) this.replay = m.you.replay;
-            if (this.onState) this.onState(this.you);
-            if (this.onMatch) this.onMatch(this.you);
-          }
-          // After the view, so a path is read against the hole it was shot on.
-          for (const b of m.broadcasts || [])
-            if (b.type === "path" && this.onPath) this.onPath(b.data);
+  // stay: a page whose seat waits for it however long it's gone keeps
+  // reconnecting for as long as it's open; otherwise one try.
+  GolfNet.prototype.connect = function (stay = false) {
+    this.conn = DrawvidNet.connect({
+      url: this.url,
+      name: this.name,
+      WebSocket: global.WebSocket,
+      retries: stay ? 1e9 : 0,
+      maxBackoffMs: 8000,
+      onWelcome: (m) => {
+        this.playerId = m.playerId;
+        const st = global.BallsStyle?.loadStyle();
+        if (st)
+          this._send({
+            t: "action",
+            action: "style",
+            data: { hat: st.hat, skin: st.skin },
+          });
+        // The clubhouse keeps a small picture of our ball for the leaderboard.
+        let portrait = null;
+        try {
+          portrait = global.localStorage?.getItem("ballsPortrait");
+        } catch {}
+        if (portrait)
+          this._send({ t: "action", action: "portrait", data: portrait });
+        if (this.onReady) this.onReady();
+      },
+      onMessage: (m) => {
+        try {
+          if (m.t === "gameSnapshot") this._snapshot(m);
+        } catch (e) {
+          console.warn("golfnet: dropped a bad server message", e);
         }
-      } catch (e) {
-        console.warn("golfnet: dropped a bad server message", e);
-      }
-    };
+      },
+      onStatus: (status) => {
+        // Closed by the server (not a full world): try again, not too soon.
+        if (stay && status === "offline")
+          setTimeout(() => this.conn?.retry(), 8000);
+        if (this.onStatus) this.onStatus(status);
+      },
+      onFull: (kind, msg) => this.onFull && this.onFull(kind, msg),
+      onOutdated: () => global.location.reload(),
+    });
+  };
+
+  GolfNet.prototype._snapshot = function (m) {
+    // `you` only comes when something in it changed, and `you.match`
+    // only when the view did: keep the last of each.
+    if (m.you) {
+      const prev = this.you;
+      this.you =
+        !m.you.match && m.you.matchCode && prev?.matchCode === m.you.matchCode
+          ? { ...m.you, match: prev.match }
+          : m.you;
+      if (m.you.chat) this.chatLog.push(...m.you.chat);
+      if (m.you.replay) this.replay = m.you.replay;
+      if (this.onState) this.onState(this.you);
+      if (this.onMatch) this.onMatch(this.you);
+    }
+    // After the view, so a path is read against the hole it was shot on.
+    for (const b of m.broadcasts || [])
+      if (b.type === "path" && this.onPath) this.onPath(b.data);
   };
 
   GolfNet.prototype._send = function (obj) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try {
-        this.ws.send(JSON.stringify(obj));
-      } catch {}
-    }
+    this.conn?.send(obj);
   };
 
   GolfNet.prototype.create = function () {
@@ -172,16 +171,8 @@
   GolfNet.prototype.sendChat = function (text) {
     this._send({ t: "action", action: "mchat", message: String(text) });
   };
-  // A socket closed here is no longer net.ws by the time its close event
-  // fires, which tells a close we asked for from one we didn't.
   GolfNet.prototype.close = function () {
-    const ws = this.ws;
-    this.ws = null;
-    if (ws) {
-      try {
-        ws.close();
-      } catch {}
-    }
+    this.conn?.close();
   };
 
   // ---- challenge rendezvous ----------------------------------------------------
@@ -298,6 +289,7 @@
       clearTimeout(timer);
       arriveClock(false);
       net.leave(); // frees the private match if we were the one waiting in it
+      net.close();
       splash.update(failure(title));
     };
     const lost = () => {
@@ -326,35 +318,32 @@
     if (vs != null && wait > ARRIVE_MS) arriveLeft = ARRIVE_MS;
 
     const token = rvToken(key);
-    let drops = 0;
     let saidGo = null; // the opponent we've told the server to start with
     let redialed = false;
 
-    const connect = () => {
-      net.connect();
-      if (!net.ws) return giveUp("Can't reach the course");
-      const ws = net.ws;
-      ws.addEventListener("close", () => {
-        if (net.rv.state === "started") return net.ws === ws && lost();
-        if (net.rv.state !== "connecting" && net.rv.state !== "waiting") return;
-        arriveClock(false);
-        // The course loading on this same thread can stall the handshake past
-        // the server's auth timeout, and a deploy restarts the server. Arriving
-        // again is harmless (the token makes us the same side), so keep
-        // redialing, backing off, until the key's time is up.
-        net.rv.state = "connecting";
-        net.you = null;
-        saidGo = null;
-        redialed = true;
-        drops++;
-        if (drops > 1) splash.update({ detail: "Reconnecting to the course…" });
-        const delay = Math.min(1000 * 2 ** (drops - 1), 8000);
-        setTimeout(() => net.rv.state === "connecting" && connect(), delay);
-      });
+    // The course loading on this same thread can stall the handshake past
+    // the server's auth timeout, and a deploy restarts the server. Arriving
+    // again is harmless (the token makes us the same side), so the connection
+    // keeps redialing, backing off, until the key's time is up.
+    const dropped = (detail) => {
+      if (net.rv.state === "started") return lost();
+      if (net.rv.state !== "connecting" && net.rv.state !== "waiting") return;
+      arriveClock(false);
+      net.rv.state = "connecting";
+      redialed = true;
+      net.you = null;
+      saidGo = null;
+      splash.update({ detail });
+    };
+    net.onStatus = (status) => {
+      if (status === "reconnecting") dropped("Reconnecting to the course…");
+    };
+    net.onFull = (kind) => {
+      if (kind === "game") return giveUp("Matches are full right now");
+      dropped("The drawvidverse is full right now — trying again shortly");
     };
     net.onReady = () => {
       if (net.rv.state !== "connecting") return; // gave up or left meanwhile
-      drops = 0;
       net.rv.state = "waiting";
       splash.update({ detail: "" });
       net.rendezvous(key, token);
@@ -400,55 +389,46 @@
         net.rendezvous(key, token);
       }
     };
-    connect();
+    net.connect(true);
   }
 
   // ---- a match link ---------------------------------------------------------
   // Back to our seat in a started match. The seat waits for us however long
   // we're gone, so a dropped connection redials (backing off) for as long as
-  // the page is open. `net`: the rendezvous page's, once its match started.
+  // the page is open. `net`: the rendezvous page's, once its match started
+  // (already connected, and redialing).
   function matchBoot(id, seat, net = new GolfNet(WS_URL, Shared.playerName())) {
     Object.assign(global, { golfNet: net });
     const toClubhouse = () =>
       Shared.roomFX.leave(Challenge.clubhouseUrl(location), {
         from: "course",
       });
-    const splash = net.you?.matchCode
-      ? null
-      : Splash.show({
-          title: "Finding your match…",
-          buttons: [
-            {
-              label: "Clubhouse",
-              kind: "stop",
-              cancel: true,
-              onClick: toClubhouse,
-            },
-          ],
-        });
-    let drops = 0;
-    const connect = () => {
-      net.connect();
-      const ws = net.ws;
-      if (!ws) return;
-      ws.addEventListener("close", () => {
-        if (net.ws !== ws) return; // closed on purpose
-        drops++;
-        setTimeout(connect, Math.min(1000 * 2 ** (drops - 1), 8000));
-      });
-    };
-    net.onReady = () => {
-      drops = 0;
-      net.resume(id, seat);
-    };
-    net.onState = (you) => {
-      if (!you) return;
-      if (you.matchCode) return splash?.close();
-      // Not seated: not our match, gone, or taken over by another tab.
-      if (!you.notice) return;
-      net.close();
+    const waiting = (title) =>
       Splash.show({
-        title: you.notice,
+        title,
+        buttons: [
+          {
+            label: "Clubhouse",
+            kind: "stop",
+            cancel: true,
+            onClick: toClubhouse,
+          },
+        ],
+      });
+    let splash = net.you?.matchCode ? null : waiting("Finding your match…");
+    net.onStatus = null;
+    net.onReady = () => net.resume(id, seat);
+    net.onFull = (kind) => {
+      if (kind === "drawvidverse")
+        return (splash = waiting(
+          "The drawvidverse is full right now — trying again shortly",
+        ));
+      net.close();
+      ended("Matches are full right now");
+    };
+    const ended = (title) =>
+      Splash.show({
+        title,
         buttons: [
           {
             label: "Clubhouse",
@@ -458,8 +438,15 @@
           },
         ],
       });
+    net.onState = (you) => {
+      if (!you) return;
+      if (you.matchCode) return splash?.close();
+      // Not seated: not our match, gone, or taken over by another tab.
+      if (!you.notice) return;
+      net.close();
+      ended(you.notice);
     };
-    connect();
+    if (!net.conn) net.connect(true);
   }
 
   // ---- M0 dev entry ----------------------------------------------------------
@@ -527,7 +514,7 @@
       const net = new GolfNet(WS_URL, Shared.playerName());
       const done = (settle, v) => {
         clearTimeout(timer);
-        net.onReady = net.onState = null;
+        net.onReady = net.onState = net.onStatus = null;
         net.close();
         settle(v);
       };
@@ -541,9 +528,11 @@
         if (v !== undefined) done(resolve, v);
         else if (you.notice) done(reject, new Error(you.notice));
       };
+      net.onStatus = (status) => {
+        if (status === "offline" || status === "full")
+          done(reject, new Error(status));
+      };
       net.connect();
-      if (!net.ws) return done(reject, new Error("no socket"));
-      net.ws.addEventListener("close", () => done(reject, new Error("closed")));
     });
   }
   // Today's leaderboard: [{name, image, net, strokes, solo, at}], best first.

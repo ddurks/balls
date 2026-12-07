@@ -38,6 +38,7 @@ const browserGlobals = {
   Splash: "readonly", // window.Splash from splash.js (loaded first)
   Challenge: "readonly", // window.Challenge from challenge.js (loaded first)
   ClubChallenges: "readonly", // window.ClubChallenges from clubhouse/challenges.js
+  DrawvidNet: "readonly", // window.DrawvidNet from drawvid-net.js (loaded first)
   GolfNet: "readonly", // window.GolfNet from golfnet.js (the clubhouse reads the leaderboard)
   Leaderboard: "readonly", // window.Leaderboard from clubhouse/leaderboard.js
   Title: "readonly", // window.Title from clubhouse/title.js (the title screen's choice)
@@ -115,7 +116,17 @@ const gameGlobals = {
 };
 
 module.exports = [
-  { ignores: ["node_modules/**", "vendor/**", "babylon/**", "assets/**"] },
+  {
+    ignores: [
+      "node_modules/**",
+      "vendor/**",
+      "babylon/**",
+      "assets/**",
+      // copied from drawvidverse (tools/scripts/copy-wire.sh)
+      "src/shared/wire.js",
+      "src/shared/drawvid-net.js",
+    ],
+  },
   js.configs.recommended,
   {
     // all app scripts are classic browser <script>s (globals, no module system)

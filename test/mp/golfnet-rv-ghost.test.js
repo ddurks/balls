@@ -71,7 +71,12 @@ function gameTab(key, gws, name) {
       hostname: "localhost",
       search: `?mode=course&rv=${key}&gws=${encodeURIComponent(gws)}`,
     },
-    document: { readyState: "loading", addEventListener() {} },
+    document: {
+      readyState: "loading",
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    DrawvidNet: require("../../src/shared/drawvid-net.js"),
     addEventListener() {},
     Splash: { show: (o) => splash.update(o) },
     Challenge,

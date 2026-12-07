@@ -6,3 +6,5 @@ package-lock.json
 *.glb
 *.png
 *.env
+src/shared/wire.js
+src/shared/drawvid-net.js

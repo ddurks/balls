@@ -2103,6 +2103,12 @@
         }
       }
     };
+    net.onFull = (kind) =>
+      pushFeed(
+        kind === "game"
+          ? "The clubhouse is full right now"
+          : "The drawvidverse is full right now — trying again shortly",
+      );
     net.onChat = (msg) => {
       // Own messages are echoed locally at send time (so chat works even when
       // the server is unreachable) — skip the server's copy to avoid doubling.
@@ -2914,7 +2920,7 @@
     this.url = url;
     this.name = name;
     this.area = area || 0;
-    this.ws = null;
+    this.conn = null; // DrawvidNet connection
     this.playerId = null;
     this.offline = false;
     this.seq = 0;
@@ -2922,81 +2928,49 @@
     this.onSnapshot = null;
     this.onChat = null;
     this.onReady = null; // fired after join is acknowledged (and on every reconnect)
-    this._intentionalClose = false; // set by close() so we don't fight a deliberate leave
-    this._reconnectDelay = 0; // ms; grows on repeated failures (see _scheduleReconnect)
-    this._reconnectTimer = null;
+    this.onFull = null; // fired with ("game" | "drawvidverse", msg)
   }
+  // Reconnects backing off (to 15 s) for as long as the page is open; onReady
+  // re-fires on each welcome and re-announces hold/hat/skin/face so remotes
+  // re-sync.
   ClubhouseNet.prototype.connect = function () {
-    this._intentionalClose = false;
-    let ws;
-    try {
-      ws = new WebSocket(this.url);
-    } catch {
-      this.offline = true;
-      this._scheduleReconnect();
-      return;
-    }
-    this.ws = ws;
-    ws.onopen = () => {
-      this.offline = false;
-      this._reconnectDelay = 0; // a good connection resets the backoff
-      this._send({ t: "auth", token: "" });
-      this._send({ t: "join", name: this.name });
-    };
-    ws.onmessage = (ev) => {
-      let m;
-      try {
-        m = JSON.parse(ev.data);
-      } catch {
-        return;
-      }
+    this.conn = DrawvidNet.connect({
+      url: this.url,
+      name: this.name,
+      retries: 1e9,
+      backoffMs: 1000,
+      onWelcome: (m) => {
+        this.playerId = m.playerId;
+        this.sendArea(this.area);
+        if (this.onReady) this.onReady();
+      },
       // A malformed frame must not throw mid-mutation and wedge the client: the
       // handlers below touch untrusted server fields + Babylon/DOM state.
-      try {
-        if (m.t === "welcome") {
-          this.playerId = m.playerId;
-          this.sendArea(this.area);
-          if (this.onReady) this.onReady();
-        } else if (m.t === "gameSnapshot") {
-          if (typeof m.now === "number") this.clockSkew = m.now - Date.now();
-          if (this.onSnapshot)
-            this.onSnapshot(m.players || [], m.broadcasts || []);
-        } else if (m.t === "chat") {
-          if (this.onChat) this.onChat(m);
+      onMessage: (m) => {
+        try {
+          if (m.t === "gameSnapshot") {
+            if (typeof m.now === "number") this.clockSkew = m.now - Date.now();
+            if (this.onSnapshot)
+              this.onSnapshot(m.players || [], m.broadcasts || []);
+          } else if (m.t === "chat") {
+            if (this.onChat) this.onChat(m);
+          }
+          // ignore bootstrapRequired and anything else
+        } catch (e) {
+          console.warn("clubhouse: dropped a bad server message", e);
         }
-        // ignore bootstrapRequired and anything else
-      } catch (e) {
-        console.warn("clubhouse: dropped a bad server message", e);
-      }
-    };
-    ws.onerror = () => {
-      this.offline = true;
-    };
-    ws.onclose = () => {
-      this.offline = true;
-      this.ws = null;
-      if (!this._intentionalClose) this._scheduleReconnect();
-    };
-  };
-  // Exponential backoff reconnect (1s → 2s → … capped at 15s). onReady re-fires on
-  // the fresh welcome and re-announces hold/hat/skin/face so remotes re-sync.
-  ClubhouseNet.prototype._scheduleReconnect = function () {
-    if (this._intentionalClose || this._reconnectTimer) return;
-    this._reconnectDelay = Math.min(
-      this._reconnectDelay ? this._reconnectDelay * 2 : 1000,
-      15000,
-    );
-    this._reconnectTimer = setTimeout(() => {
-      this._reconnectTimer = null;
-      this.connect();
-    }, this._reconnectDelay);
+      },
+      onStatus: (status) => {
+        this.offline = status !== "online";
+        // Closed by the server (not a full clubhouse): try again, not too soon.
+        if (status === "offline") setTimeout(() => this.conn.retry(), 15000);
+      },
+      onFull: (kind, msg) => this.onFull && this.onFull(kind, msg),
+      onOutdated: () => location.reload(),
+    });
   };
   ClubhouseNet.prototype._send = function (obj) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      try {
-        this.ws.send(JSON.stringify(obj));
-      } catch {}
-    }
+    this.conn?.send(obj);
   };
   // movement reuses the `in` input message: mx=x, mz=z, yaw, jump=moving
   ClubhouseNet.prototype.sendMove = function (x, z, yaw, moving) {
@@ -3081,17 +3055,7 @@
     this._send({ t: "action", action: "challengeLink", direction: req });
   };
   ClubhouseNet.prototype.close = function () {
-    this._intentionalClose = true;
-    if (this._reconnectTimer) {
-      clearTimeout(this._reconnectTimer);
-      this._reconnectTimer = null;
-    }
-    if (this.ws) {
-      try {
-        this.ws.close();
-      } catch {}
-      this.ws = null;
-    }
+    this.conn?.close();
   };
 
   // ---- DOM: chat feed, input, nametags, bubbles ------------------------------

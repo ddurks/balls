@@ -15,19 +15,16 @@ class FakeSocket {
     this.url = url;
     this.readyState = 0;
     this.sent = [];
-    this.closeFns = [];
     FakeSocket.all.push(this);
   }
   send(s) {
     this.sent.push(JSON.parse(s));
   }
-  addEventListener(type, fn) {
-    if (type === "close") this.closeFns.push(fn);
-  }
-  close() {
+  // A close not asked for (the server's, or the link's) is a 1006.
+  close(code = 1006) {
     if (this.readyState === 3) return;
     this.readyState = 3;
-    for (const f of this.closeFns) f();
+    this.onclose({ code });
   }
   // server side
   open() {
@@ -73,7 +70,7 @@ function tab(
   t,
   { now = T0, session = new Map(), hostname = "localhost", search = "" } = {},
 ) {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now });
   FakeSocket.all = [];
   const splash = fakeSplash();
   const left = [];
@@ -91,10 +88,15 @@ function tab(
       pathname: "/game.html",
     },
     history: { replaceState: (_s, _t, url) => replaced.push(url) },
-    document: { readyState: "loading", addEventListener() {} },
+    document: {
+      readyState: "loading",
+      addEventListener() {},
+      removeEventListener() {},
+    },
     addEventListener: (type, fn) =>
       (winListeners[type] = winListeners[type] || []).push(fn),
     WebSocket: FakeSocket,
+    DrawvidNet: require("../src/shared/drawvid-net.js"),
     Splash: splash,
     Challenge,
     Shared: {
@@ -121,7 +123,8 @@ function tab(
   };
 }
 
-const actions = (sock) => sock.sent.map((m) => m.action || m.t);
+const actions = (sock) =>
+  sock.sent.filter((m) => m.t !== "ping").map((m) => m.action || m.t);
 
 test.afterEach(() => {
   for (const k of [
@@ -130,6 +133,7 @@ test.afterEach(() => {
     "document",
     "addEventListener",
     "WebSocket",
+    "DrawvidNet",
     "Splash",
     "Shared",
     "localStorage",
@@ -404,7 +408,8 @@ test("rv: a started match's link replaces the key; a drop redials and takes the 
     "http://localhost:3000/game.html?mode=course&match=abcdefghijkl&seat=seat-of-p1-000000",
   ]);
   sock().close();
-  assert.strictEqual(FakeSocket.all.length, 2); // at once
+  t.mock.timers.tick(1000);
+  assert.strictEqual(FakeSocket.all.length, 2);
   sock().open();
   sock().welcome("p9");
   assert.deepStrictEqual(actions(sock()), ["auth", "join", "resume"]);
@@ -552,4 +557,40 @@ test("rv: a malformed key fails without dialing", (t) => {
   assert.strictEqual(net().rv.state, "failed");
   assert.strictEqual(splash.title, "That challenge link is broken");
   assert.strictEqual(FakeSocket.all.length, 0);
+});
+
+// DrawvidNet says which is full: the golf world (no point waiting) or the
+// box it runs on (it tries again itself).
+test("rv: a full golf world fails; a full drawvidverse waits", (t) => {
+  let a = tab(t);
+  a.boot(keyAt(T0));
+  a.net().onFull("drawvidverse", "");
+  assert.strictEqual(a.net().rv.state, "connecting");
+  assert.strictEqual(
+    a.splash.detail,
+    "The drawvidverse is full right now — trying again shortly",
+  );
+  a.sock().open();
+  a.sock().welcome("p1");
+  assert.strictEqual(a.net().rv.state, "waiting");
+  assert.strictEqual(a.splash.detail, "");
+  t.mock.timers.reset();
+  a = tab(t);
+  a.boot(keyAt(T0));
+  a.net().onFull("game", "");
+  assert.strictEqual(a.net().rv.state, "failed");
+  assert.strictEqual(a.splash.title, "Matches are full right now");
+});
+
+test("match link: closed by the server, it tries again", (t) => {
+  const { bootMatch, sock } = tab(t);
+  bootMatch("abcdefghijkl", "seat");
+  sock().open();
+  sock().welcome("p1");
+  sock().close(1000);
+  t.mock.timers.tick(8000);
+  assert.strictEqual(FakeSocket.all.length, 2);
+  sock().open();
+  sock().welcome("p1");
+  assert.deepStrictEqual(actions(sock()), ["auth", "join", "resume"]);
 });

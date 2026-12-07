@@ -30,6 +30,7 @@ declare const BallsStyle: any;
 declare const Splash: any;
 declare const Challenge: any;
 declare const ClubChallenges: any;
+declare const DrawvidNet: any;
 
 // Game modules (src/game/*)
 declare const GameState: any;
